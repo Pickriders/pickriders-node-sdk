@@ -64,6 +64,40 @@ const order = await pickriders.orders.create({ quote_id: quote.id });
 
 Amounts are in kobo: `order.pricing.amount / 100` is naira.
 
+### Who riders see, and how they're priced
+
+Riders see your company name and logo on each pickup. If you deliver for other businesses, name the one on each pickup with `merchant`, and say what the order is with `category` (`ORDER_CATEGORIES`; `parcel` by default). Pickriders copies the logo to its own storage, so riders never load it from your server.
+
+```ts
+const order = await pickriders.orders.create({
+  category: 'food', // riders see "New Food order from Mama Put Kitchen"
+  pickup: {
+    ...kitchen,
+    merchant: { name: 'Mama Put Kitchen', logo_url: 'https://cdn.example.com/mpk.png', branch: 'Lekki Phase 1' },
+  },
+  dropoff: customer,
+});
+```
+
+Orders are **fixed price** unless you say otherwise: the first rider to accept the quoted price takes it. `pricing.mode` can also be `bidding` (riders offer, you accept one with `orders.offers`) or `auto` (riders offer, Pickriders accepts one for you). Bidding and auto need `max_amount`, the most you'll pay in kobo, and are refused while they aren't available on your account.
+
+```ts
+import type { PricingParams } from 'pickriders';
+
+await pickriders.orders.create({
+  pickup,
+  dropoff,
+  // first: the first offer inside your range wins at once. lowest: the lowest offer once after_s is up.
+  pricing: {
+    mode: 'auto',
+    max_amount: 450_000,
+    auto_accept: { strategy: 'first', after_s: 90 },
+  } satisfies PricingParams,
+});
+```
+
+`order.pricing.mode`, `strategy` and `source` say what applied. See [Choosing how riders are priced](https://developers.pickriders.com/docs/guides/rider-pricing).
+
 ## Follow it to the door
 
 `orders.track()` returns a tracker that knows the order's latest state and tells you when it changes.

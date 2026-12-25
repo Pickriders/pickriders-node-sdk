@@ -1,6 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { InvalidRequestError, OrderStore, Pickriders, type StopInput } from '../src';
+import {
+  InvalidRequestError,
+  ORDER_CATEGORIES,
+  OrderStore,
+  Pickriders,
+  type AutoAcceptStrategy,
+  type Order,
+  type OrderCategory,
+  type OrderPricing,
+  type OrderPricingParams,
+  type PricingMode,
+  type PricingParams,
+  type PricingSource,
+  type RawCreateOrderParams,
+  type StopInput,
+} from '../src';
 import { normalizeCreate } from '../src/resources/orders';
 import { isNewer } from '../src/state/order-store';
 import { TEST_KEY, makeOrder, mockApi } from './helpers';
@@ -75,6 +90,74 @@ describe('orders.create: the short way', () => {
       stops: [shop, home],
     });
     expect(pickriders.orders.store.get('ord_9')).toEqual(created);
+  });
+});
+
+describe('pricing, merchant and category', () => {
+  const kitchen: StopInput = {
+    ...shop,
+    merchant: { name: 'Mama Put Kitchen', logo_url: 'https://cdn.example.com/mpk.png', branch: 'Lekki Phase 1' },
+  };
+
+  it('sends the pricing mode, the auto strategy, the merchant on the pickup and the category as given', async () => {
+    const created = makeOrder({
+      id: 'ord_7',
+      category: 'food',
+      pricing: {
+        ...makeOrder().pricing,
+        mode: 'auto',
+        strategy: 'first',
+        source: 'order',
+        max_amount: 450000,
+        auto_accept_after_s: 90,
+      },
+    });
+    const api = mockApi().on('POST', '/orders', () => created);
+    const pickriders = new Pickriders(TEST_KEY, { fetch: api.fetch, serviceArea: 'NG-LA' });
+
+    const order = await pickriders.orders.create({
+      pickup: kitchen,
+      dropoff: home,
+      category: 'food',
+      pricing: { mode: 'auto', max_amount: 450000, auto_accept: { strategy: 'first', after_s: 90 } },
+    });
+
+    expect(api.calls[0]!.body).toEqual({
+      service_area: 'NG-LA',
+      type: 'single',
+      category: 'food',
+      pricing: { mode: 'auto', max_amount: 450000, auto_accept: { strategy: 'first', after_s: 90 } },
+      stops: [kitchen, home],
+    });
+    expect(order.pricing).toMatchObject({ mode: 'auto', strategy: 'first', source: 'order' });
+    expect(order.category).toBe('food');
+  });
+
+  it('still takes the older bidding with auto_accept_after_s', () => {
+    const pricing = { mode: 'bidding', max_amount: 450000, auto_accept_after_s: 120 } satisfies PricingParams;
+    expect(normalizeCreate({ pickup: shop, dropoff: home, pricing })).toMatchObject({ pricing });
+  });
+
+  it('lists every category the API takes', () => {
+    expect(ORDER_CATEGORIES).toContain('parcel');
+    expectTypeOf<OrderCategory>().toEqualTypeOf<NonNullable<RawCreateOrderParams['category']>>();
+    expectTypeOf<OrderCategory>().toEqualTypeOf<Order['category']>();
+  });
+
+  it('types pricing so only what the API takes compiles', () => {
+    expectTypeOf<PricingMode>().toEqualTypeOf<'fixed' | 'bidding' | 'auto'>();
+    expectTypeOf<AutoAcceptStrategy>().toEqualTypeOf<'lowest' | 'first'>();
+    expectTypeOf<PricingSource>().toEqualTypeOf<'order' | 'platform'>();
+    expectTypeOf<OrderPricing['strategy']>().toEqualTypeOf<AutoAcceptStrategy | null>();
+    // Everything PricingParams allows, orders.create takes.
+    expectTypeOf<PricingParams>().toMatchTypeOf<OrderPricingParams>();
+    // @ts-expect-error bidding and auto need max_amount
+    const noBudget: PricingParams = { mode: 'auto', auto_accept: { strategy: 'first' } };
+    // @ts-expect-error auto_accept is for auto only
+    const biddingWithAuto: PricingParams = { mode: 'bidding', max_amount: 1, auto_accept: { strategy: 'lowest' } };
+    // @ts-expect-error fixed takes no budget
+    const fixedWithBudget: PricingParams = { mode: 'fixed', max_amount: 1 };
+    expect([noBudget, biddingWithAuto, fixedWithBudget]).toHaveLength(3);
   });
 });
 

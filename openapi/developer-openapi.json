@@ -2597,6 +2597,32 @@
           "description"
         ]
       },
+      "StopMerchantDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "example": "Mama Put Kitchen",
+            "maxLength": 80
+          },
+          "logo_url": {
+            "type": "string",
+            "example": "https://cdn.example.com/mpk.png",
+            "maxLength": 2048,
+            "description": "An https link to the logo (PNG, JPEG, WebP or GIF, up to 1 MB). Pickriders copies it once and serves its own copy to riders; a link we cannot fetch is a 400. Never an embedded (data:) image."
+          },
+          "branch": {
+            "type": "string",
+            "minLength": 1,
+            "example": "Independence Layout",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "StopInputDto": {
         "type": "object",
         "properties": {
@@ -2633,6 +2659,14 @@
           },
           "package": {
             "$ref": "#/components/schemas/StopPackageDto"
+          },
+          "merchant": {
+            "description": "Pickup stops only: the business the rider collects for, shown to riders instead of your account. Without one, riders see your account's company name and logo. On a drop-off it is a 400.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StopMerchantDto"
+              }
+            ]
           }
         },
         "required": [
@@ -2887,6 +2921,28 @@
           "radius_km"
         ]
       },
+      "AutoAcceptRequestDto": {
+        "type": "object",
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "lowest",
+              "first"
+            ],
+            "default": "lowest",
+            "description": "lowest: once after_s is up, the lowest offer is accepted. first: the first offer inside your range is accepted at once. Either way, with no offer by after_s the order goes out at the quoted price, as a fixed-price order."
+          },
+          "after_s": {
+            "type": "number",
+            "minimum": 15,
+            "maximum": 3600,
+            "example": 90,
+            "default": 60,
+            "description": "Seconds after riders are first rung: when lowest picks an offer, and when either strategy, with no offer, goes out at the quoted price. 60 by default, 15 to 3600."
+          }
+        }
+      },
       "OrderPricingRequestDto": {
         "type": "object",
         "properties": {
@@ -2894,30 +2950,39 @@
             "type": "string",
             "enum": [
               "fixed",
-              "bidding"
+              "bidding",
+              "auto"
             ],
             "default": "fixed",
-            "description": "fixed: the quote's price; the first rider to accept it takes the order. bidding: riders send offers (GET /orders/{id}/offers) and you accept one."
+            "description": "fixed: the quote's price; the first rider to accept it takes the order. bidding: riders send offers (GET /orders/{id}/offers) and you accept one. auto: riders send offers and Pickriders accepts one for you (see auto_accept)."
           },
           "max_amount": {
             "type": "number",
             "minimum": 1,
             "example": 450000,
-            "description": "Bidding only, and required for it: the most you pay in all (the rider's fee plus the service charge), in kobo. At least the quote's price. Your wallet holds it until you accept an offer."
+            "description": "bidding and auto, and required for them: the most you pay in all (the rider's fee plus the service charge), in kobo. At least the quote's price. Your wallet holds it until an offer is accepted; the rest goes back then."
           },
           "min_offer_percentage": {
             "type": "number",
             "minimum": 1,
             "maximum": 100,
             "example": 80,
-            "description": "Bidding only: riders can't offer less than this percentage of the quoted delivery fee. Defaults to the service area's floor."
+            "description": "bidding and auto: riders can't offer less than this percentage of the quoted delivery fee. Defaults to the service area's floor."
           },
           "auto_accept_after_s": {
             "type": "number",
             "minimum": 15,
             "maximum": 3600,
             "example": 120,
-            "description": "Bidding only: this many seconds after riders are first rung, the lowest standing offer is accepted for you. With no offer by then, the order goes out at the quoted price, as a fixed-price order. Without it, offers wait for you."
+            "description": "Bidding only, the older way to ask for auto with strategy lowest (it still works, and the order reads as auto): this many seconds after riders are first rung, the lowest standing offer is accepted for you. With no offer by then, the order goes out at the quoted price, as a fixed-price order. Without it, offers wait for you."
+          },
+          "auto_accept": {
+            "description": "auto only: the strategy (lowest by default) and the wait (60 seconds by default).",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AutoAcceptRequestDto"
+              }
+            ]
           }
         },
         "required": [
@@ -3002,8 +3067,22 @@
             "default": "auto",
             "description": "auto rings riders now (or at the scheduled time). manual waits for POST /orders/{id}/dispatch."
           },
+          "category": {
+            "type": "string",
+            "enum": [
+              "food",
+              "grocery",
+              "pharmacy",
+              "parcel",
+              "documents",
+              "laundry",
+              "other"
+            ],
+            "default": "parcel",
+            "description": "What the order is. Riders read it: \"New Food order from Mama Put Kitchen\". parcel by default."
+          },
           "pricing": {
-            "description": "Fixed price unless you choose bidding.",
+            "description": "Fixed price unless you choose bidding or auto.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/OrderPricingRequestDto"
@@ -3027,9 +3106,27 @@
             "type": "string",
             "enum": [
               "fixed",
-              "bidding"
+              "bidding",
+              "auto"
             ],
-            "description": "fixed: the quote's price. bidding: riders send offers and you accept one (GET /orders/{id}/offers). A bidding order whose auto-accept found no offer becomes fixed: it goes out at the quoted price."
+            "description": "The mode that applied. fixed: the quote's price. bidding: riders send offers and you accept one (GET /orders/{id}/offers). auto: riders send offers and Pickriders accepts one for you (see strategy). An auto order that found no offer in time becomes fixed: it goes out at the quoted price. An order sent as bidding with auto_accept_after_s reads as auto with strategy lowest."
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "lowest",
+              "first"
+            ],
+            "nullable": true,
+            "description": "auto only: lowest accepts the lowest offer once auto_accept_after_s is up; first accepts the first offer inside your range at once. null for fixed and bidding."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "order",
+              "platform"
+            ],
+            "description": "Where the mode came from: order, the pricing you sent with it; platform, Pickriders' default (fixed) because you sent none."
           },
           "currency": {
             "type": "string",
@@ -3053,23 +3150,25 @@
             "type": "number",
             "nullable": true,
             "example": 450000,
-            "description": "Bidding only: the most you pay in all, held in your wallet until you accept an offer."
+            "description": "bidding and auto: the most you pay in all, held in your wallet until an offer is accepted."
           },
           "min_offer_percentage": {
             "type": "number",
             "nullable": true,
             "example": 80,
-            "description": "Bidding only: riders can't offer less than this percentage of the quoted delivery fee."
+            "description": "bidding and auto: riders can't offer less than this percentage of the quoted delivery fee."
           },
           "auto_accept_after_s": {
             "type": "number",
             "nullable": true,
             "example": 120,
-            "description": "Bidding only: seconds after riders are first rung when the lowest offer is accepted for you."
+            "description": "auto only: seconds after riders are first rung when the lowest offer is accepted for you (lowest), and when, with no offer, the order goes out at the quoted price (lowest and first)."
           }
         },
         "required": [
           "mode",
+          "strategy",
+          "source",
           "currency",
           "amount",
           "delivery_fee",
@@ -3113,6 +3212,30 @@
         "required": [
           "description",
           "value"
+        ]
+      },
+      "OrderStopMerchantDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Mama Put Kitchen"
+          },
+          "logo_url": {
+            "type": "string",
+            "nullable": true,
+            "description": "The logo riders see: Pickriders' own copy of the logo_url you sent, or your account's logo."
+          },
+          "branch": {
+            "type": "string",
+            "nullable": true,
+            "example": "Independence Layout"
+          }
+        },
+        "required": [
+          "name",
+          "logo_url",
+          "branch"
         ]
       },
       "OrderStopProofLocationDto": {
@@ -3247,6 +3370,15 @@
               }
             ]
           },
+          "merchant": {
+            "nullable": true,
+            "description": "Pickups: who riders see the order is from, the merchant you sent or your account's company name and logo. null on drop-offs.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStopMerchantDto"
+              }
+            ]
+          },
           "confirmation_code": {
             "type": "string",
             "nullable": true,
@@ -3299,6 +3431,7 @@
           "contact",
           "instructions",
           "package",
+          "merchant",
           "confirmation_code",
           "arrived_at",
           "completed_at",
@@ -3481,6 +3614,19 @@
           "pricing": {
             "$ref": "#/components/schemas/OrderPricingDto"
           },
+          "category": {
+            "type": "string",
+            "enum": [
+              "food",
+              "grocery",
+              "pharmacy",
+              "parcel",
+              "documents",
+              "laundry",
+              "other"
+            ],
+            "description": "What the order is, as riders read it. parcel unless you sent another."
+          },
           "stops": {
             "description": "Pickups first, then drop-offs, in route order.",
             "type": "array",
@@ -3545,6 +3691,7 @@
           "quote_id",
           "service_area",
           "pricing",
+          "category",
           "stops",
           "rider",
           "tracking_url",
@@ -3952,6 +4099,27 @@
             "type": "number",
             "nullable": true,
             "description": "Seconds until the rider reaches the link's drop-off, or the next stop for the order's link."
+          },
+          "merchant": {
+            "nullable": true,
+            "description": "Who the order is from (\"Your order from Mama Put Kitchen\"): the first pickup's merchant.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStopMerchantDto"
+              }
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "food",
+              "grocery",
+              "pharmacy",
+              "parcel",
+              "documents",
+              "laundry",
+              "other"
+            ]
           }
         },
         "required": [
@@ -3960,7 +4128,9 @@
           "status",
           "rider",
           "stop",
-          "eta_s"
+          "eta_s",
+          "merchant",
+          "category"
         ]
       },
       "AdvanceOrderRequestDto": {

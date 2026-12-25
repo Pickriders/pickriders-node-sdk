@@ -44,8 +44,60 @@ export type ResendEventResult = Schemas['ResendEventResponseDto'];
 
 /** A pickup or drop-off: the coordinates are what the rider navigates to; the address is their label. */
 export type StopInput = Schemas['StopInputDto'];
+/**
+ * The business a pickup is collected for, shown to riders instead of your account (pickups only).
+ * Pickriders copies `logo_url` (an https link to a PNG, JPEG, WebP or GIF of up to 1 MB) to its own
+ * storage when the order is made; a link it can't fetch is a 400 on `stops.N.merchant.logo_url`.
+ */
+export type MerchantInput = Schemas['StopMerchantDto'];
+/** Who riders see a pickup is from: the merchant you sent, with Pickriders' copy of its logo, or your account. */
+export type OrderStopMerchant = Schemas['OrderStopMerchantDto'];
+
+/** What an order is, as riders read it ("New Food order from Mama Put Kitchen"). `parcel` unless you say otherwise. */
+export const ORDER_CATEGORIES = ['food', 'grocery', 'pharmacy', 'parcel', 'documents', 'laundry', 'other'] as const;
+export type OrderCategory = (typeof ORDER_CATEGORIES)[number];
+
 export type CreateQuoteParams = Schemas['CreateQuoteRequestDto'];
+/** Every pricing field the API takes, loosely typed: what `orders.create` accepts. `PricingParams` allows only what works. */
 export type OrderPricingParams = Schemas['OrderPricingRequestDto'];
+/** How riders are priced: `fixed` (the default), `bidding` or `auto`. */
+export type PricingMode = OrderPricingParams['mode'];
+/** auto's strategy: `lowest` takes the lowest offer once `after_s` is up; `first` takes the first offer in range at once. */
+export type AutoAcceptStrategy = NonNullable<Schemas['AutoAcceptRequestDto']['strategy']>;
+/** auto's strategy (`lowest` by default) and wait in seconds (`after_s`: 60 by default, 15 to 3600). */
+export type AutoAcceptParams = Schemas['AutoAcceptRequestDto'];
+/** Where an order's pricing mode came from: `order` (the pricing you sent) or `platform` (none sent: fixed). */
+export type PricingSource = OrderPricing['source'];
+
+/** The quoted price; the first rider to accept it takes the order. Same as sending no `pricing`. */
+export interface FixedPricingParams {
+  mode: 'fixed';
+}
+interface OfferPricingParams {
+  /** The most you pay in all (the rider's fee plus the service charge), in kobo: at least the quote's price. Held in your wallet until an offer is accepted. */
+  max_amount: number;
+  /** Riders can't offer less than this percentage of the quoted delivery fee. Defaults to the service area's floor. */
+  min_offer_percentage?: number;
+}
+/** Riders offer a price and you accept one (`orders.offers`). Behind a feature flag: refused while it's off. */
+export interface BiddingPricingParams extends OfferPricingParams {
+  mode: 'bidding';
+  /** The older way to ask for auto with strategy lowest: after this many seconds the lowest offer is accepted. */
+  auto_accept_after_s?: number;
+}
+/** Riders offer a price and Pickriders accepts one for you. Behind a feature flag: refused while it's off. */
+export interface AutoPricingParams extends OfferPricingParams {
+  mode: 'auto';
+  auto_accept?: AutoAcceptParams;
+  /** The same wait as `auto_accept.after_s`; send one or the other, not both. */
+  auto_accept_after_s?: number;
+}
+/**
+ * An order's `pricing`, allowing only the combinations the API takes: `max_amount` with bidding and auto,
+ * `auto_accept` with auto only. Use it to check yours: `pricing: { mode: 'auto', … } satisfies PricingParams`.
+ */
+export type PricingParams = FixedPricingParams | BiddingPricingParams | AutoPricingParams;
+
 export type TestOptions = Schemas['TestOptionsDto'];
 export type RawCreateOrderParams = Schemas['CreateOrderRequestDto'];
 
@@ -56,7 +108,9 @@ export type RawCreateOrderParams = Schemas['CreateOrderRequestDto'];
  */
 export type CreateOrderParams =
   | (Omit<RawCreateOrderParams, 'stops' | 'type'> & {
+      /** A pickup may name the `merchant` riders see. */
       pickup: StopInput | StopInput[];
+      /** No `merchant` on a drop-off: the API refuses it. */
       dropoff: StopInput | StopInput[];
       stops?: never;
       type?: OrderType;

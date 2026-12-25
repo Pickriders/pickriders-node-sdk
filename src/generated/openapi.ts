@@ -906,6 +906,17 @@ export interface components {
              */
             value?: number;
         };
+        StopMerchantDto: {
+            /** @example Mama Put Kitchen */
+            name: string;
+            /**
+             * @description An https link to the logo (PNG, JPEG, WebP or GIF, up to 1 MB). Pickriders copies it once and serves its own copy to riders; a link we cannot fetch is a 400. Never an embedded (data:) image.
+             * @example https://cdn.example.com/mpk.png
+             */
+            logo_url?: string;
+            /** @example Independence Layout */
+            branch?: string;
+        };
         StopInputDto: {
             /** @example 6.4281 */
             lat: number;
@@ -918,6 +929,8 @@ export interface components {
             /** @example Gate 3, ask for Bola */
             instructions?: string;
             package?: components["schemas"]["StopPackageDto"];
+            /** @description Pickup stops only: the business the rider collects for, shown to riders instead of your account. Without one, riders see your account's company name and logo. On a drop-off it is a 400. */
+            merchant?: components["schemas"]["StopMerchantDto"];
         };
         CreateQuoteRequestDto: {
             /**
@@ -1040,28 +1053,44 @@ export interface components {
             /** @example 20 */
             radius_km: number;
         };
+        AutoAcceptRequestDto: {
+            /**
+             * @description lowest: once after_s is up, the lowest offer is accepted. first: the first offer inside your range is accepted at once. Either way, with no offer by after_s the order goes out at the quoted price, as a fixed-price order.
+             * @default lowest
+             * @enum {string}
+             */
+            strategy?: "lowest" | "first";
+            /**
+             * @description Seconds after riders are first rung: when lowest picks an offer, and when either strategy, with no offer, goes out at the quoted price. 60 by default, 15 to 3600.
+             * @default 60
+             * @example 90
+             */
+            after_s?: number;
+        };
         OrderPricingRequestDto: {
             /**
-             * @description fixed: the quote's price; the first rider to accept it takes the order. bidding: riders send offers (GET /orders/{id}/offers) and you accept one.
+             * @description fixed: the quote's price; the first rider to accept it takes the order. bidding: riders send offers (GET /orders/{id}/offers) and you accept one. auto: riders send offers and Pickriders accepts one for you (see auto_accept).
              * @default fixed
              * @enum {string}
              */
-            mode: "fixed" | "bidding";
+            mode: "fixed" | "bidding" | "auto";
             /**
-             * @description Bidding only, and required for it: the most you pay in all (the rider's fee plus the service charge), in kobo. At least the quote's price. Your wallet holds it until you accept an offer.
+             * @description bidding and auto, and required for them: the most you pay in all (the rider's fee plus the service charge), in kobo. At least the quote's price. Your wallet holds it until an offer is accepted; the rest goes back then.
              * @example 450000
              */
             max_amount?: number;
             /**
-             * @description Bidding only: riders can't offer less than this percentage of the quoted delivery fee. Defaults to the service area's floor.
+             * @description bidding and auto: riders can't offer less than this percentage of the quoted delivery fee. Defaults to the service area's floor.
              * @example 80
              */
             min_offer_percentage?: number;
             /**
-             * @description Bidding only: this many seconds after riders are first rung, the lowest standing offer is accepted for you. With no offer by then, the order goes out at the quoted price, as a fixed-price order. Without it, offers wait for you.
+             * @description Bidding only, the older way to ask for auto with strategy lowest (it still works, and the order reads as auto): this many seconds after riders are first rung, the lowest standing offer is accepted for you. With no offer by then, the order goes out at the quoted price, as a fixed-price order. Without it, offers wait for you.
              * @example 120
              */
             auto_accept_after_s?: number;
+            /** @description auto only: the strategy (lowest by default) and the wait (60 seconds by default). */
+            auto_accept?: components["schemas"]["AutoAcceptRequestDto"];
         };
         TestOptionsDto: {
             /** @description Move the order along by itself, one step about every 15 seconds, until it is delivered. */
@@ -1115,17 +1144,33 @@ export interface components {
              * @enum {string}
              */
             dispatch?: "auto" | "manual";
-            /** @description Fixed price unless you choose bidding. */
+            /**
+             * @description What the order is. Riders read it: "New Food order from Mama Put Kitchen". parcel by default.
+             * @default parcel
+             * @enum {string}
+             */
+            category?: "food" | "grocery" | "pharmacy" | "parcel" | "documents" | "laundry" | "other";
+            /** @description Fixed price unless you choose bidding or auto. */
             pricing?: components["schemas"]["OrderPricingRequestDto"];
             /** @description Test keys only. */
             test_options?: components["schemas"]["TestOptionsDto"];
         };
         OrderPricingDto: {
             /**
-             * @description fixed: the quote's price. bidding: riders send offers and you accept one (GET /orders/{id}/offers). A bidding order whose auto-accept found no offer becomes fixed: it goes out at the quoted price.
+             * @description The mode that applied. fixed: the quote's price. bidding: riders send offers and you accept one (GET /orders/{id}/offers). auto: riders send offers and Pickriders accepts one for you (see strategy). An auto order that found no offer in time becomes fixed: it goes out at the quoted price. An order sent as bidding with auto_accept_after_s reads as auto with strategy lowest.
              * @enum {string}
              */
-            mode: "fixed" | "bidding";
+            mode: "fixed" | "bidding" | "auto";
+            /**
+             * @description auto only: lowest accepts the lowest offer once auto_accept_after_s is up; first accepts the first offer inside your range at once. null for fixed and bidding.
+             * @enum {string|null}
+             */
+            strategy: "lowest" | "first" | null;
+            /**
+             * @description Where the mode came from: order, the pricing you sent with it; platform, Pickriders' default (fixed) because you sent none.
+             * @enum {string}
+             */
+            source: "order" | "platform";
             /** @example NGN */
             currency: string;
             /**
@@ -1141,17 +1186,17 @@ export interface components {
             /** @example 50000 */
             service_charge: number;
             /**
-             * @description Bidding only: the most you pay in all, held in your wallet until you accept an offer.
+             * @description bidding and auto: the most you pay in all, held in your wallet until an offer is accepted.
              * @example 450000
              */
             max_amount: number | null;
             /**
-             * @description Bidding only: riders can't offer less than this percentage of the quoted delivery fee.
+             * @description bidding and auto: riders can't offer less than this percentage of the quoted delivery fee.
              * @example 80
              */
             min_offer_percentage: number | null;
             /**
-             * @description Bidding only: seconds after riders are first rung when the lowest offer is accepted for you.
+             * @description auto only: seconds after riders are first rung when the lowest offer is accepted for you (lowest), and when, with no offer, the order goes out at the quoted price (lowest and first).
              * @example 120
              */
             auto_accept_after_s: number | null;
@@ -1170,6 +1215,14 @@ export interface components {
              * @example 2500000
              */
             value: number | null;
+        };
+        OrderStopMerchantDto: {
+            /** @example Mama Put Kitchen */
+            name: string;
+            /** @description The logo riders see: Pickriders' own copy of the logo_url you sent, or your account's logo. */
+            logo_url: string | null;
+            /** @example Independence Layout */
+            branch: string | null;
         };
         OrderStopProofLocationDto: {
             lat: number;
@@ -1214,6 +1267,8 @@ export interface components {
             contact: components["schemas"]["OrderStopContactDto"];
             instructions: string | null;
             package: components["schemas"]["OrderStopPackageDto"] | null;
+            /** @description Pickups: who riders see the order is from, the merchant you sent or your account's company name and logo. null on drop-offs. */
+            merchant: components["schemas"]["OrderStopMerchantDto"] | null;
             /**
              * @description Drop-offs only: the code the recipient gives the rider on delivery. Share it with the recipient.
              * @example 4821
@@ -1298,6 +1353,11 @@ export interface components {
             /** @example NG-LA */
             service_area: string;
             pricing: components["schemas"]["OrderPricingDto"];
+            /**
+             * @description What the order is, as riders read it. parcel unless you sent another.
+             * @enum {string}
+             */
+            category: "food" | "grocery" | "pharmacy" | "parcel" | "documents" | "laundry" | "other";
             /** @description Pickups first, then drop-offs, in route order. */
             stops: components["schemas"]["OrderStopDto"][];
             /** @description Set once a rider accepts. */
@@ -1454,6 +1514,10 @@ export interface components {
             stop: components["schemas"]["TrackingStopDto"] | null;
             /** @description Seconds until the rider reaches the link's drop-off, or the next stop for the order's link. */
             eta_s: number | null;
+            /** @description Who the order is from ("Your order from Mama Put Kitchen"): the first pickup's merchant. */
+            merchant: components["schemas"]["OrderStopMerchantDto"] | null;
+            /** @enum {string} */
+            category: "food" | "grocery" | "pharmacy" | "parcel" | "documents" | "laundry" | "other";
         };
         AdvanceOrderRequestDto: {
             /**
