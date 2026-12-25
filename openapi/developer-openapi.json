@@ -2604,19 +2604,20 @@
             "type": "string",
             "minLength": 1,
             "example": "Mama Put Kitchen",
-            "maxLength": 80
+            "maxLength": 80,
+            "description": "The business riders see the order is from (\"New Food order from Mama Put Kitchen\"). Trimmed."
           },
           "logo_url": {
             "type": "string",
             "example": "https://cdn.example.com/mpk.png",
             "maxLength": 2048,
-            "description": "An https link to the logo (PNG, JPEG, WebP or GIF, up to 1 MB). Pickriders copies it once and serves its own copy to riders; a link we cannot fetch is a 400. Never an embedded (data:) image."
+            "description": "An https link to the logo (PNG, JPEG, WebP or GIF, up to 1 MB). Never an embedded (data:) image. Pickriders copies it to its own storage when the order is created (POST /orders), not when a quote is made, and serves its own copy to riders. So a link Pickriders can't fetch, or that isn't such an image, only fails at order creation: a 400 on stops.{i}.merchant.logo_url, or on quote_id for an order made from a quote. POST /quotes only checks that it is an https link."
           },
           "branch": {
             "type": "string",
-            "minLength": 1,
             "example": "Independence Layout",
-            "maxLength": 80
+            "maxLength": 80,
+            "description": "Which of the merchant's outlets, shown under its name. Trimmed; an empty or blank branch reads as none (null)."
           }
         },
         "required": [
@@ -2934,7 +2935,7 @@
             "description": "lowest: once after_s is up, the lowest offer is accepted. first: the first offer inside your range is accepted at once. Either way, with no offer by after_s the order goes out at the quoted price, as a fixed-price order."
           },
           "after_s": {
-            "type": "number",
+            "type": "integer",
             "minimum": 15,
             "maximum": 3600,
             "example": 90,
@@ -2957,24 +2958,24 @@
             "description": "fixed: the quote's price; the first rider to accept it takes the order. bidding: riders send offers (GET /orders/{id}/offers) and you accept one. auto: riders send offers and Pickriders accepts one for you (see auto_accept)."
           },
           "max_amount": {
-            "type": "number",
+            "type": "integer",
             "minimum": 1,
             "example": 450000,
             "description": "bidding and auto, and required for them: the most you pay in all (the rider's fee plus the service charge), in kobo. At least the quote's price. Your wallet holds it until an offer is accepted; the rest goes back then."
           },
           "min_offer_percentage": {
-            "type": "number",
+            "type": "integer",
             "minimum": 1,
             "maximum": 100,
             "example": 80,
             "description": "bidding and auto: riders can't offer less than this percentage of the quoted delivery fee. Defaults to the service area's floor."
           },
           "auto_accept_after_s": {
-            "type": "number",
+            "type": "integer",
             "minimum": 15,
             "maximum": 3600,
             "example": 120,
-            "description": "Bidding only, the older way to ask for auto with strategy lowest (it still works, and the order reads as auto): this many seconds after riders are first rung, the lowest standing offer is accepted for you. With no offer by then, the order goes out at the quoted price, as a fixed-price order. Without it, offers wait for you."
+            "description": "The older name for the auto wait, 15 to 3600 seconds; prefer auto_accept.after_s. With mode bidding it turns the order into auto with strategy lowest (it still works, and the order reads as auto): this many seconds after riders are first rung, the lowest standing offer is accepted for you, and with no offer by then the order goes out at the quoted price, as a fixed-price order. Without it, a bidding order's offers wait for you. With mode auto it is the same as auto_accept.after_s, so send one or the other, not both. Not accepted with mode fixed."
           },
           "auto_accept": {
             "description": "auto only: the strategy (lowest by default) and the wait (60 seconds by default).",
@@ -3147,22 +3148,22 @@
             "example": 50000
           },
           "max_amount": {
-            "type": "number",
+            "type": "integer",
             "nullable": true,
             "example": 450000,
             "description": "bidding and auto: the most you pay in all, held in your wallet until an offer is accepted."
           },
           "min_offer_percentage": {
-            "type": "number",
+            "type": "integer",
             "nullable": true,
             "example": 80,
             "description": "bidding and auto: riders can't offer less than this percentage of the quoted delivery fee."
           },
           "auto_accept_after_s": {
-            "type": "number",
+            "type": "integer",
             "nullable": true,
             "example": 120,
-            "description": "auto only: seconds after riders are first rung when the lowest offer is accepted for you (lowest), and when, with no offer, the order goes out at the quoted price (lowest and first)."
+            "description": "auto only: the wait, in seconds after riders are first rung, before auto picks: with lowest, the lowest offer is accepted then; with either strategy, an order with no offer by then goes out at the quoted price. Set it with pricing.auto_accept.after_s on the request (or the older pricing.auto_accept_after_s); 60 when neither is sent. null for fixed and bidding."
           }
         },
         "required": [
@@ -3219,7 +3220,8 @@
         "properties": {
           "name": {
             "type": "string",
-            "example": "Mama Put Kitchen"
+            "example": "Mama Put Kitchen",
+            "description": "Who riders see the order is from: the merchant name you sent, or your account's company name (or name) when you sent none."
           },
           "logo_url": {
             "type": "string",
@@ -3229,7 +3231,8 @@
           "branch": {
             "type": "string",
             "nullable": true,
-            "example": "Independence Layout"
+            "example": "Independence Layout",
+            "description": "The merchant's branch you sent, shown under its name. null when you sent none."
           }
         },
         "required": [
@@ -4119,7 +4122,8 @@
               "documents",
               "laundry",
               "other"
-            ]
+            ],
+            "description": "What the order is, the order's category: parcel unless the business sent another."
           }
         },
         "required": [

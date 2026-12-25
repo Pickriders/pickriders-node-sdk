@@ -74,7 +74,7 @@ export interface FixedPricingParams {
   mode: 'fixed';
 }
 interface OfferPricingParams {
-  /** The most you pay in all (the rider's fee plus the service charge), in kobo: at least the quote's price. Held in your wallet until an offer is accepted. */
+  /** The most you pay in all (the rider's fee plus the service charge), in kobo (a whole number): at least the quote's price. Held in your wallet until an offer is accepted. */
   max_amount: number;
   /** Riders can't offer less than this percentage of the quoted delivery fee. Defaults to the service area's floor. */
   min_offer_percentage?: number;
@@ -82,14 +82,14 @@ interface OfferPricingParams {
 /** Riders offer a price and you accept one (`orders.offers`). Behind a feature flag: refused while it's off. */
 export interface BiddingPricingParams extends OfferPricingParams {
   mode: 'bidding';
-  /** The older way to ask for auto with strategy lowest: after this many seconds the lowest offer is accepted. */
+  /** The older way to ask for auto with strategy lowest: after this many seconds (15 to 3600) the lowest offer is accepted. The order then reads as auto. */
   auto_accept_after_s?: number;
 }
 /** Riders offer a price and Pickriders accepts one for you. Behind a feature flag: refused while it's off. */
 export interface AutoPricingParams extends OfferPricingParams {
   mode: 'auto';
   auto_accept?: AutoAcceptParams;
-  /** The same wait as `auto_accept.after_s`; send one or the other, not both. */
+  /** The older name for `auto_accept.after_s` (seconds, 15 to 3600); send one or the other, not both. */
   auto_accept_after_s?: number;
 }
 /**
