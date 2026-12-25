@@ -1,6 +1,6 @@
 {
   "name": "pickriders",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "The official Pickriders SDK: book deliveries and follow them to the door, in TypeScript or JavaScript, on the server and in the browser.",
   "keywords": [
     "pickriders",
