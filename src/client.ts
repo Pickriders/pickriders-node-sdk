@@ -33,4 +33,4 @@ export {
   WaitTimeoutError,
 } from './core/errors';
 export { VERSION } from './core/runtime';
-export type { OrderStatus, PublicTracking } from './types';
+export type { OrderCategory, OrderStatus, OrderStopMerchant, PublicTracking } from './types';

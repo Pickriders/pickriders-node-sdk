@@ -77,6 +77,8 @@ export function makeOrder(overrides: Partial<Order> & { status?: OrderStatus } =
     service_area: 'NG-LA',
     pricing: {
       mode: 'fixed',
+      strategy: null,
+      source: 'platform',
       currency: 'NGN',
       amount: 250000,
       delivery_fee: 230000,
@@ -85,6 +87,7 @@ export function makeOrder(overrides: Partial<Order> & { status?: OrderStatus } =
       min_offer_percentage: null,
       auto_accept_after_s: null,
     },
+    category: 'parcel',
     stops: [],
     rider: null,
     tracking_url: 'https://pickriders.com/track/b3JkXzE.c2lnbmF0dXJl',
